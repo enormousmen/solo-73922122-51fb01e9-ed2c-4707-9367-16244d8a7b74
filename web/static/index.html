@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>光谱仪校准表 × ADC 共享 SPI 控制器 · 仿真验证台</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="title-block">
+    <h1>校准表查询与 ADC 采样共用 SPI 控制器</h1>
+    <div class="subtitle">单时钟可综合 Verilog · 50 MHz 系统时钟 · SPI 5 MHz 模式 0 · MSB first · 两路片选互斥 · Icarus Verilog + Yosys</div>
+  </div>
+  <div class="tool-status" id="toolStatus">工具检测中…</div>
+</header>
+
+<main>
+  <section class="panel controls">
+    <h2>仿真参数</h2>
+    <div class="form-grid">
+      <label class="field">
+        <span>请求拍坐标</span>
+        <select id="coordMode">
+          <option value="phase" selected>采样相位拍（0–499，相对首个 ADC 槽）</option>
+          <option value="cycle">绝对周期拍（TB cyc 坐标）</option>
+        </select>
+      </label>
+      <label class="field">
+        <span id="reqLabel">请求拍（相位 0–499）</span>
+        <input id="reqValue" type="number" min="0" max="499" value="450" step="1">
+        <small id="reqHint">450 = 下一次 ADC 采样前 1 µs（50 拍）接单，直接开读会挤掉采样</small>
+      </label>
+      <label class="field">
+        <span>校准表地址（HEX，00–FF）</span>
+        <input id="addrValue" type="text" value="5A" maxlength="2" pattern="[0-9a-fA-F]{1,2}">
+        <small>从机表内容 mem[a] = a XOR A5（0x5A → 0xFF）</small>
+      </label>
+      <label class="field">
+        <span>复位拍（绝对周期，留空不注入）</span>
+        <input id="rstValue" type="number" min="0" max="1000000" placeholder="留空 = 不注入复位">
+        <small>填入周期后在该拍注入 12 拍同步复位，中止传输并释放片选</small>
+      </label>
+    </div>
+    <div class="button-row">
+      <button id="runBtn" class="btn primary">▶ 运行 Icarus 仿真</button>
+      <button id="sweepBtn" class="btn accent">⟳ 逐拍扫描 0–499 相位</button>
+      <button id="presetCritical" class="btn ghost">预设：临界相位 450</button>
+      <button id="presetReset" class="btn ghost">预设：复位中止演示（RST=790）</button>
+      <span id="runState" class="run-state"></span>
+    </div>
+  </section>
+
+  <section id="verdictPanel" class="panel verdict hidden">
+    <div id="verdictBadge" class="verdict-badge">PASS</div>
+    <div class="verdict-body">
+      <h2 id="verdictTitle">自检结果</h2>
+      <div id="checkList" class="check-list"></div>
+    </div>
+    <div class="artifact-links">
+      <a id="vcdLink" class="btn ghost small" target="_blank" rel="noopener">下载 wave.vcd</a>
+      <a id="resultsLink" class="btn ghost small" target="_blank" rel="noopener">下载 results.txt</a>
+    </div>
+  </section>
+
+  <section class="panel cards" id="summaryCards">
+    <div class="card"><div class="card-label">受理→回传延迟</div><div class="card-value" id="cardLatency">–</div><div class="card-sub" id="cardLatencySub">限值 16 µs / 800 拍</div></div>
+    <div class="card"><div class="card-label">ADC 样本数</div><div class="card-value" id="cardAdc">–</div><div class="card-sub">每 10 µs 一个 16 位样本</div></div>
+    <div class="card"><div class="card-label">表回执数</div><div class="card-value" id="cardRsp">–</div><div class="card-sub" id="cardRspSub">受理地址 = 回传地址</div></div>
+    <div class="card"><div class="card-label">ADC 周期偏差</div><div class="card-value" id="cardPeriod">–</div><div class="card-sub">片选下降沿间隔 10000 ns</div></div>
+    <div class="card"><div class="card-label">片选互斥</div><div class="card-value" id="cardMutex">–</div><div class="card-sub">两路 CS 同时有效次数</div></div>
+  </section>
+
+  <section class="panel">
+    <h2>真实片选 / SPI 波形（Icarus 生成 trace，可悬停读数）</h2>
+    <div class="wave-wrap" id="waveWrap">
+      <canvas id="waveCanvas"></canvas>
+      <div id="waveTip" class="wave-tip hidden"></div>
+    </div>
+    <details class="log-details">
+      <summary>仿真日志（EVENT / CHECK / SUMMARY 原文）</summary>
+      <pre id="logPre" class="log-pre">运行仿真后在此显示 Icarus 测试平台输出。</pre>
+    </details>
+  </section>
+
+  <section class="panel two-col">
+    <div>
+      <h2>ADC 样本</h2>
+      <table class="data-table" id="sampleTable">
+        <thead><tr><th>#</th><th>时间 (ns)</th><th>周期</th><th>样本 (HEX)</th></tr></thead>
+        <tbody><tr><td colspan="4" class="empty">暂无数据</td></tr></tbody>
+      </table>
+    </div>
+    <div>
+      <h2>校准表回执</h2>
+      <table class="data-table" id="receiptTable">
+        <thead><tr><th>时间 ns</th><th>周期</th><th>地址</th><th>数据</th><th>期望</th><th>延迟 (拍/µs)</th></tr></thead>
+        <tbody><tr><td colspan="6" class="empty">暂无数据</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>逐拍相位扫描：受理→回传延迟（500 个独立 Icarus 仿真）</h2>
+    <div class="sweep-meta" id="sweepMeta">点击“逐拍扫描”生成；图中点击任意相位可载入并运行该相位。</div>
+    <div class="chart-wrap"><canvas id="sweepCanvas"></canvas></div>
+    <div class="sweep-worst" id="sweepWorst"></div>
+  </section>
+
+  <footer class="footer">
+    <span>RTL: <code>rtl/calib_spi_ctrl.v</code> + <code>rtl/spi_engine.v</code>（仅综合这两个文件）</span>
+    <span>TB/夹具: <code>tb/tb_calib_spi.v</code> + <code>tb/spi_slave_fixture.v</code></span>
+    <span>Yosys 检查: <code>tools/yosys_check.sh</code> · 扫描模型: <code>tools/timing_model.py</code></span>
+  </footer>
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+# Generated simulation / synthesis artifacts
+sim/build/*.vvp
+sim/build/*.vcd
+sim/build/*.csv
+sim/build/*.json
+sim/build/*.log
+sim/build/*.ys
+sim/build/calib_spi_synth.v
+sim/build/__pycache__/
+
+# Per-run directories (keep the folder)
+runs/*
+!runs/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS / editor
+.DS_Store
+*.swp
+*~

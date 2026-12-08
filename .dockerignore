@@ -1,0 +1,12 @@
+# Keep the build context small and avoid copying local run artifacts / caches.
+.git
+.gitignore
+runs/*
+!runs/.gitkeep
+sim/build/*
+!sim/build/.gitkeep
+**/__pycache__/
+**/*.pyc
+/tmp
+*.log
+.DS_Store
